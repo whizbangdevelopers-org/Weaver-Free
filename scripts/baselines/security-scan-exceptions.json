@@ -19,9 +19,9 @@
   "exceptions": {
     "src-pwa": {
       "untrackedLock": true,
-      "reason": "Both src-pwa/package.json and src-pwa/package-lock.json are gitignored on purpose (code/.gitignore, the block ending '/src-pwa/package-lock.json'): Quasar regenerates them, they carry nothing project-specific, they duplicate dependencies the root package.json already declares at newer ranges, and they would drift against the template on every Quasar upgrade. The tracked PWA sources next to them - manifest.json, register-sw.ts, sw/ - are the real ones. A consequence worth stating: because the package.json is untracked too, discoverManifests will not even find this manifest in a fresh clone, so its advisories are only ever visible on a machine that has run a Quasar build. They are not lost - every dependency here is also reachable from the root manifest, at the same or newer ranges, so an advisory here is reachable and fixable from the root manifest.",
+      "reason": "Both src-pwa/package.json and src-pwa/package-lock.json are gitignored on purpose (code/.gitignore lines '/src-pwa/package.json' and '/src-pwa/package-lock.json'): Quasar regenerates them, they carry nothing project-specific, and they would drift against the template on every Quasar upgrade. The tracked PWA sources next to them - manifest.json, register-sw.ts, sw/ - are the real ones. Re-measured 2026-12-01, when this entry reached its reviewBy: git check-ignore still names both lines; the package.json declares no dependencies at all (its description says the service worker's packages are declared and locked in ../package.json), and the lockfile holds only its root entry, so this manifest's audit has nothing to find and every package the PWA uses is audited through the root lockfile. (Until that day the reason said the folder duplicated root dependencies at newer ranges, which was no longer true.) Because the package.json is untracked, discoverManifests does not find this manifest in a fresh clone; on a machine that has run a Quasar build it does, and this entry says why its lockfile is untracked.",
       "addedAt": "2026-09-02",
-      "reviewBy": "2026-12-02"
+      "reviewBy": "2027-03-02"
     }
   }
 }
