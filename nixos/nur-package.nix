@@ -5,8 +5,12 @@
 # Uses fetchFromGitHub to pull from the public Weaver-Free release tag.
 # This differs from nixos/package.nix (which uses src = ./.. for local builds).
 #
-# src.hash is placeholder — filled by release.yml → update-weaver-free.yml dispatch.
-# npmDepsHash stays in sync with package-lock.json; audit:nix-deps-hash enforces this.
+# src.hash and npmDepsHash are placeholders, both filled by the release.yml →
+# update-weaver-free.yml dispatch: release.yml reads npmDepsHash from nixos/package.nix, which
+# audit:nix-deps-hash keeps in step with package-lock.json, and sends it with the tag's hash.
+# Nothing reads either value here. Until 2026-12-02 this line said audit:nix-deps-hash kept this
+# copy's npmDepsHash in sync; that auditor reads package.nix only, and the value here was v1.0.3's
+# lockfile, written 2026-04-23 (f074b5bd) and never read since.
 {
   lib,
   buildNpmPackage,
@@ -26,8 +30,7 @@ buildNpmPackage rec {
     hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
   };
 
-  npmDepsHash = "sha256-Fm+NfFiCrNW6rxYg1Sy12p/Mxl02uZ+I6jTnuWFm85c=";
-  # lockfile-marker: abe51da0103a4558
+  npmDepsHash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
   makeCacheWritable = true;
   nodejs = nodejs_24;
