@@ -1,6 +1,7 @@
 {
-  "_doc": "Dynamic security-advisory whitelist (Decision: dynamic whitelist, 2026-06-17). SINGLE SOURCE for scripts/audit-security.ts, and through it for .github/workflows/security-advisory-watch.yml — do not duplicate the list anywhere else. Until 2026-09-16 this line also named dependabot-labeler.yml as a reader. It never was one: the labeler keeps its own QUASAR_BLOCKED list, and converging the advisory surfaces is an open consolidation item (security-advisory-watch.yml header). Each entry is a PACKAGE whose high/critical advisories are ACKNOWLEDGED (not auto-failed) with a documented, dated reason. The auditor AUTO-DERIVES transitives: a vulnerable package whose every dependency path to root passes through an acknowledged package is acknowledged automatically (no entry needed) — so esbuild/ajv/minimatch/etc. need no explicit row. Auto-derivation is FAIL-CLOSED: if the auditor cannot prove every path runs through an acknowledged package, the advisory FAILS. A package that is independently fixable within its semver constraint must be FIXED, never whitelisted (fixing > acknowledging), and the auditor fails an acknowledged package npm reports a fix in range for. The one exception is FORGE-121 (Every dependency version waits 6 days before a WBD repo or the sealed mirror adopts it; security updates get no automatic bypass, only an approved and recorded exception) holding the fix, with Mark's approval: the row then names the last day of the hold in fixHeldUntil, at most six days after addedAt (or a later reviewedAt) and no later than reviewBy, and the auditor reports the fix as held through that day and fails the day after. Refresh/review with: npm run refresh:security-allowlist.",
+  "_doc": "Dynamic security-advisory whitelist (Decision: dynamic whitelist, 2026-06-17). SINGLE SOURCE for scripts/audit-security.ts, and through it for .github/workflows/security-advisory-watch.yml — do not duplicate the list anywhere else. Until 2026-09-16 this line also named dependabot-labeler.yml as a reader. It never was one: the labeler keeps its own QUASAR_BLOCKED list, and converging the advisory surfaces is an open consolidation item (security-advisory-watch.yml header). Each entry is a PACKAGE whose high/critical advisories are ACKNOWLEDGED (not auto-failed) with a documented, dated reason. The auditor AUTO-DERIVES transitives: a vulnerable package whose every dependency path to root passes through an acknowledged package is acknowledged automatically (no entry needed) — so esbuild/ajv/minimatch/etc. need no explicit row. Auto-derivation is FAIL-CLOSED: if the auditor cannot prove every path runs through an acknowledged package, the advisory FAILS. A package that is independently fixable within its semver constraint must be FIXED, never whitelisted (fixing > acknowledging), and the auditor fails an acknowledged package npm reports a fix in range for. The one exception is FORGE-121 (Every dependency version waits 6 days before a WBD repo or the sealed mirror adopts it; security updates get no automatic bypass, only an approved and recorded exception) holding the fix, with Mark's approval: the row then names the last day of the hold in fixHeldUntil, at most six days after addedAt (or a later reviewedAt) and no later than reviewBy, and the auditor reports the fix as held through that day and fails the day after. It also fails a row no high/critical advisory in the run needs, on its own package or beneath it (since 2026-12-01: a withdrawn advisory leaves such a row behind, and a covering parent with nothing beneath it is a waiver signed in advance). Refresh/review with: npm run refresh:security-allowlist.",
   "_lastReviewed": "2026-12-01",
+  "_emptyOnPurpose": "The acknowledged set is EMPTY, and that is the target state, not an omission. On 2026-12-01 audit:security gained a check that fails a row no high/critical advisory in the run needs (deadAcknowledgements), after a row for an advisory GitHub had withdrawn on 2026-11-18 stood until 2026-12-01 here and in two sibling repositories. Its first run here found all five rows dead: @vue/test-utils, @stryker-mutator/core, vitest and typescript-eslint (dev-test-only) and workbox-build (build-time-only), each added 2026-06-17 as a covering parent for transitive advisories that npm audit no longer reports. No manifest had a high or critical advisory. A covering-parent row with nothing beneath it is a waiver signed in advance: any new high or critical advisory in those trees would have been derived as acknowledged and passed unread. All five were deleted.",
   "_categories": {
     "dev-test-only": "Pulled only by a dev/test dependency — never present in the production runtime artifact.",
     "build-time-only": "Pulled only by the build toolchain (PWA/workbox/bundler) — runs at build time, not shipped in the bundle.",
@@ -8,36 +9,5 @@
     "context-safe": "The advisory's exploit precondition is not met by how the package is used here (e.g., a ReDoS that requires attacker-controlled input, where every call site receives only developer-controlled input). Must document the specific precondition per package.",
     "peer-blocked": "A newer major exists but an INSTALLED peer constraint rejects it — and the blocker is named, because “a framework pins it” was assumed here for 11 entries and was true for none. `npm run check:peer-constraints -- --package <p> --candidate <v> --check-upstream` names every blocker and reports STILL BLOCKS / WOULD ADMIT / UNKNOWN against the registry; UNKNOWN never folds into “still blocked”. Clear the entry when the trigger fires."
   },
-  "acknowledged": {
-    "@vue/test-utils": {
-      "category": "dev-test-only",
-      "reason": "unit-test harness only (pulls js-beautify → js-cookie); never in the production runtime",
-      "addedAt": "2026-06-17",
-      "reviewBy": "2026-12-17"
-    },
-    "@stryker-mutator/core": {
-      "category": "dev-test-only",
-      "reason": "mutation-testing tool only; never in the production runtime",
-      "addedAt": "2026-06-17",
-      "reviewBy": "2026-12-17"
-    },
-    "vitest": {
-      "category": "dev-test-only",
-      "reason": "unit-test runner; never in the production runtime",
-      "addedAt": "2026-06-17",
-      "reviewBy": "2026-12-17"
-    },
-    "typescript-eslint": {
-      "category": "dev-test-only",
-      "reason": "lint tooling (pulls minimatch via TS rules); never in the production runtime",
-      "addedAt": "2026-06-17",
-      "reviewBy": "2026-12-17"
-    },
-    "workbox-build": {
-      "category": "build-time-only",
-      "reason": "Quasar PWA service-worker build (pulls @babel/preset-env → transform plugins); runs at build time, not shipped in the bundle",
-      "addedAt": "2026-06-17",
-      "reviewBy": "2026-12-17"
-    }
-  }
+  "acknowledged": {}
 }
