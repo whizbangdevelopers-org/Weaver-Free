@@ -240,6 +240,7 @@
     "audit:unverified-claims": "npx tsx scripts/verify-unverified-claims.ts",
     "new:auditor": "npx tsx scripts/new-auditor.ts",
     "report:gate-provenance": "npx tsx scripts/report-gate-provenance.ts",
+    "report:held-majors": "npx tsx scripts/report-held-majors.ts",
     "audit:knowledge-entry-length": "npx tsx scripts/verify-knowledge-entry-length.ts",
     "e2e:visual": "VISUAL_E2E=1 testing/e2e-docker/scripts/run-single.sh testing/e2e/visual-regression.spec.ts; testing/e2e-docker/scripts/analyze-results.sh",
     "audit:decision-table": "bash ../scripts/python-toolchain.sh python ../scripts/verify-decision-table.py",
