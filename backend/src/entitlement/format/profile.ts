@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@a4075ad — do not edit here.
+// VENDORED from wbd-entitlement@7525841 — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 /**
@@ -51,6 +51,14 @@ export interface ProductProfile<TTier extends string = string> {
 
   /** Days after expiry during which the tier is retained with `graceMode` set. Default 30. */
   readonly graceDays?: number
+
+  /**
+   * Whether this product's keys can be revoked before they expire, through a signed revocation
+   * list the product checks. Absent means never: a product with no channel back to its vendor
+   * cannot learn of a revocation, and claiming otherwise would model a capability it lacks. So the
+   * restrictive answer is the default, and a product says `true` only once it reads the list.
+   */
+  readonly revocable?: boolean
 }
 
 /** Thrown when a profile is internally inconsistent. Always a programming error, never input. */
@@ -130,7 +138,16 @@ export function defineProfile<TTier extends string>(
     throw new ProfileError(`graceDays must be a non-negative integer, got ${profile.graceDays}`)
   }
 
+  if (profile.revocable !== undefined && typeof profile.revocable !== 'boolean') {
+    throw new ProfileError(`revocable must be true or false, got ${String(profile.revocable)}`)
+  }
+
   return profile
+}
+
+/** Whether a product's keys can be revoked: only when its profile says so. */
+export function isRevocable(profile: ProductProfile<string>): boolean {
+  return profile.revocable === true
 }
 
 /** Grace period used when a profile does not state one. */

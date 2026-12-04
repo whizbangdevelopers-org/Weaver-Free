@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@a4075ad — do not edit here.
+// VENDORED from wbd-entitlement@7525841 — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 import Stripe from 'stripe'
@@ -25,7 +25,12 @@ import type {
 
 export interface StripeAdapterOptions {
   secretKey: string
-  webhookSecret: string
+  /**
+   * The webhook endpoint's signing secret, needed by `verifySignal` alone. A caller that reads
+   * Stripe's events through its API rather than receiving webhooks has none, and `verifySignal`
+   * then refuses every payload rather than verifying against an empty secret.
+   */
+  webhookSecret?: string
   /**
    * Stripe product id → product tier name.
    *
@@ -161,35 +166,56 @@ export class StripeEntitlementSource implements EntitlementSource {
    * mistaken for an uninteresting one.
    */
   verifySignal(rawBody: Buffer, signature: string): EntitlementSignal {
-    const event = this.stripe.webhooks.constructEvent(rawBody, signature, this.opts.webhookSecret)
-
-    switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object
-        const subscriptionRef =
-          typeof session.subscription === 'string' ? session.subscription : session.subscription?.id
-        if (!subscriptionRef) {
-          return { kind: 'ignored', providerEvent: `${event.type} (no subscription)` }
-        }
-        return {
-          kind: 'purchased',
-          subscriptionRef,
-          email: session.customer_email ?? session.customer_details?.email ?? null,
-          metadata: session.metadata ?? undefined,
-        }
-      }
-
-      case 'customer.subscription.updated':
-      case 'invoice.paid':
-        return { kind: 'changed', subscriptionRef: subscriptionRefOf(event) }
-
-      case 'customer.subscription.deleted':
-        return { kind: 'ended', subscriptionRef: subscriptionRefOf(event) }
-
-      default:
-        return { kind: 'ignored', providerEvent: event.type }
+    if (!this.opts.webhookSecret) {
+      throw new Error('this Stripe source was made with no webhook secret, so it verifies no webhook')
     }
+    return signalOf(this.stripe.webhooks.constructEvent(rawBody, signature, this.opts.webhookSecret))
   }
+}
+
+/**
+ * Normalise a Stripe event into a signal. Exported so a caller that reads events through Stripe's
+ * API, rather than receiving them as webhooks, maps them by this same rule instead of a copy.
+ */
+export function signalOf(event: Stripe.Event): EntitlementSignal {
+  switch (event.type) {
+    case 'checkout.session.completed': {
+      const session = event.data.object
+      const subscriptionRef =
+        typeof session.subscription === 'string' ? session.subscription : session.subscription?.id
+      if (!subscriptionRef) {
+        return { kind: 'ignored', providerEvent: `${event.type} (no subscription)` }
+      }
+      return {
+        kind: 'purchased',
+        subscriptionRef,
+        email: session.customer_email ?? session.customer_details?.email ?? null,
+        metadata: session.metadata ?? undefined,
+      }
+    }
+
+    case 'customer.subscription.updated':
+    case 'invoice.paid':
+      return { kind: 'changed', subscriptionRef: subscriptionRefOf(event) }
+
+    case 'customer.subscription.deleted':
+      return { kind: 'ended', subscriptionRef: subscriptionRefOf(event) }
+
+    default:
+      return { kind: 'ignored', providerEvent: event.type }
+  }
+}
+
+/**
+ * The subscription an invoice bills, read through `parent.subscription_details`, or null for an
+ * invoice that bills none, such as a one-off. An invoice has no top-level `subscription` in
+ * current API versions.
+ */
+export function subscriptionOfInvoice(invoice: Stripe.Invoice): string | null {
+  const ref = invoice.parent?.subscription_details?.subscription
+  if (typeof ref === 'string') return ref
+  if (ref && typeof ref === 'object') return ref.id
+  return null
 }
 
 /** The billing email, when the customer was expanded and is not deleted. */
@@ -226,9 +252,8 @@ export function subscriptionRefOf(event: Stripe.Event): string {
 
   // An invoice points at its subscription through `parent.subscription_details`.
   if (obj.object === 'invoice') {
-    const ref = obj.parent?.subscription_details?.subscription
-    if (typeof ref === 'string') return ref
-    if (ref && typeof ref === 'object') return ref.id
+    const ref = subscriptionOfInvoice(obj as Stripe.Invoice)
+    if (ref) return ref
     throw new Error(`Stripe invoice ${obj.id ?? '<unknown>'} has no subscription — not a subscription invoice`)
   }
 
