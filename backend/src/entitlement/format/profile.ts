@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@0de98b8 — do not edit here.
+// VENDORED from wbd-entitlement@a4075ad — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 /**
@@ -61,7 +61,8 @@ export class ProfileError extends Error {
   }
 }
 
-const PREFIX_RE = /^[A-Z0-9]{2,8}$/
+/** A product prefix: 2 to 8 uppercase alphanumerics. Exported so a revocation list reads the same rule. */
+export const PREFIX_RE = /^[A-Z0-9]{2,8}$/
 const CODE_RE = /^[A-Z0-9]{3}$/
 
 /**
