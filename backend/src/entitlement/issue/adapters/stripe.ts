@@ -1,12 +1,13 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@7525841 — do not edit here.
+// VENDORED from wbd-entitlement@42d03ca — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 import Stripe from 'stripe'
 import type {
   Entitlement,
+  EntitlementReader,
   EntitlementSignal,
   EntitlementSource,
   EntitlementStatus,
@@ -23,14 +24,9 @@ import type {
  * vocabulary, the `cus_`/`sub_` prefixes. Nothing downstream of `Entitlement` knows Stripe exists.
  */
 
-export interface StripeAdapterOptions {
+/** What reading Stripe needs. A caller that receives webhooks needs `StripeAdapterOptions`. */
+export interface StripeReaderOptions {
   secretKey: string
-  /**
-   * The webhook endpoint's signing secret, needed by `verifySignal` alone. A caller that reads
-   * Stripe's events through its API rather than receiving webhooks has none, and `verifySignal`
-   * then refuses every payload rather than verifying against an empty secret.
-   */
-  webhookSecret?: string
   /**
    * Stripe product id → product tier name.
    *
@@ -56,6 +52,11 @@ export interface StripeAdapterOptions {
   // consumer that had a slightly older one — a portability bug in a library whose whole job is to
   // be shared. Deriving it from `ConstructorParameters` asks the installed SDK what it accepts.
   apiVersion: NonNullable<ConstructorParameters<typeof Stripe>[1]>['apiVersion']
+}
+
+/** What verifying Stripe's webhooks needs as well: the endpoint's signing secret, required. */
+export interface StripeAdapterOptions extends StripeReaderOptions {
+  webhookSecret: string
 }
 
 /**
@@ -91,13 +92,17 @@ function mapStatus(status: Stripe.Subscription.Status): EntitlementStatus {
   }
 }
 
-export class StripeEntitlementSource implements EntitlementSource {
+/**
+ * Stripe's subscriptions read on demand, with no webhook: what a caller that polls Stripe holds.
+ * It has no `verifySignal`, so nothing can ask it to verify a webhook it has no secret for.
+ */
+export class StripeEntitlementReader implements EntitlementReader {
   readonly provider = 'stripe'
-  private readonly stripe: Stripe
-  private readonly opts: StripeAdapterOptions
+  protected readonly stripe: Stripe
+  private readonly readerOpts: StripeReaderOptions
 
-  constructor(opts: StripeAdapterOptions) {
-    this.opts = opts
+  constructor(opts: StripeReaderOptions) {
+    this.readerOpts = opts
     this.stripe = new Stripe(opts.secretKey, { apiVersion: opts.apiVersion })
   }
 
@@ -123,7 +128,7 @@ export class StripeEntitlementSource implements EntitlementSource {
 
     const product = item.price.product
     const productId = typeof product === 'string' ? product : product.id
-    const tier = this.opts.productToTier[productId]
+    const tier = this.readerOpts.productToTier[productId]
     if (!tier) throw new Error(`No tier mapped for Stripe product '${productId}'`)
 
     // Quantity comes from what was PURCHASED. Stripe cannot count nodes in an airgapped install,
@@ -154,6 +159,20 @@ export class StripeEntitlementSource implements EntitlementSource {
       metadata: sub.metadata ?? undefined,
     }
   }
+}
+
+/**
+ * Stripe implementation of the entitlement port: the reader, and its webhooks verified. A source
+ * cannot be made without the endpoint's signing secret, so no webhook route can be built that
+ * verifies against an empty one.
+ */
+export class StripeEntitlementSource extends StripeEntitlementReader implements EntitlementSource {
+  private readonly webhookSecret: string
+
+  constructor(opts: StripeAdapterOptions) {
+    super(opts)
+    this.webhookSecret = opts.webhookSecret
+  }
 
   /**
    * Verify a Stripe webhook and normalise it.
@@ -166,10 +185,7 @@ export class StripeEntitlementSource implements EntitlementSource {
    * mistaken for an uninteresting one.
    */
   verifySignal(rawBody: Buffer, signature: string): EntitlementSignal {
-    if (!this.opts.webhookSecret) {
-      throw new Error('this Stripe source was made with no webhook secret, so it verifies no webhook')
-    }
-    return signalOf(this.stripe.webhooks.constructEvent(rawBody, signature, this.opts.webhookSecret))
+    return signalOf(this.stripe.webhooks.constructEvent(rawBody, signature, this.webhookSecret))
   }
 }
 
