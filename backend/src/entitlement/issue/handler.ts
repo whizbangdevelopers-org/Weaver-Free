@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@0de98b8 — do not edit here.
+// VENDORED from wbd-entitlement@a4075ad — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 import { decodePayload, splitKey } from '../format/payload.js'
@@ -115,6 +115,19 @@ export async function handleSignal<TTier extends string>(
     }
   }
 
+  // A CHANGE THAT CHANGES NOTHING MINTS NOTHING. A key is a function of its tier, its quantity and
+  // the end of its paid period, so when the licence on file already carries all three there is no
+  // new key to give. Without this, a redelivered renewal, a renewal read again after a caller was
+  // cut off, and a caller re-reading a subscription before the provider renews it would each mint
+  // and send the customer a duplicate key for the same period.
+  if (existing && isCurrent(existing, entitlement)) {
+    return {
+      action: 'skipped',
+      reason: 'the current licence already carries this entitlement — not re-issuing',
+      subscriptionRef: signal.subscriptionRef,
+    }
+  }
+
   const now = deps.now?.() ?? new Date()
   const tier = deps.toTier(entitlement.tier)
 
@@ -155,6 +168,15 @@ export async function handleSignal<TTier extends string>(
   return existing
     ? { action: 'reissued', record, entitlement, previous: existing }
     : { action: 'issued', record, entitlement }
+}
+
+/** Whether a licence already encodes this entitlement: the same tier, quantity and period end. */
+export function isCurrent(record: LicenseRecord, entitlement: Entitlement): boolean {
+  return (
+    record.tier === entitlement.tier &&
+    record.quantity === entitlement.quantity &&
+    Date.parse(record.expiresAt) === entitlement.paidThrough.getTime()
+  )
 }
 
 function signalEmail(signal: EntitlementSignal): string | null {
