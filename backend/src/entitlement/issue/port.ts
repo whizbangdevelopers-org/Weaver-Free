@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@7525841 — do not edit here.
+// VENDORED from wbd-entitlement@42d03ca — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 /**
@@ -75,19 +75,28 @@ export type EntitlementSignal =
   | { kind: 'ignored'; providerEvent: string }
 
 /**
- * A provider of entitlement facts.
+ * A provider of entitlement facts, read on demand.
  *
- * Two methods, and neither knows about HTTP. `verifySignal` takes bytes and a signature because
- * that is what every provider's webhook verification needs; the transport that obtained those
- * bytes is the product's business.
+ * What issuance needs, and all a caller that reads a provider's events through its API rather
+ * than receiving webhooks holds: such a caller has no webhook secret, so it is never handed a
+ * method that needs one.
  */
-export interface EntitlementSource {
+export interface EntitlementReader {
   /** Provider name, for logs and for asserting a fake is not wired into production. */
   readonly provider: string
 
   /** Current entitlement for a subscription, or `null` if the provider has no such subscription. */
   fetch(subscriptionRef: string): Promise<Entitlement | null>
+}
 
+/**
+ * A reader that also verifies the provider's webhooks.
+ *
+ * Neither method knows about HTTP. `verifySignal` takes bytes and a signature because that is what
+ * every provider's webhook verification needs; the transport that obtained those bytes is the
+ * product's business.
+ */
+export interface EntitlementSource extends EntitlementReader {
   /**
    * Verify a webhook payload and normalise it.
    *
