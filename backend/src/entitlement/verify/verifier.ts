@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@9e37986 — do not edit here.
+// VENDORED from wbd-entitlement@7c52e97 — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 import { createPublicKey, verify as cryptoVerify, type KeyObject } from 'node:crypto'
@@ -35,7 +35,15 @@ import type { AcceptedKey, SignatureAlgorithm } from '../format/authority.js'
  */
 
 export interface LicenseResult<TTier extends string> {
+  /** The tier the licence grants now: past the grace period, the profile's lapsed tier. */
   tier: TTier
+  /**
+   * The tier the key's signed code names, whatever its expiry. Equal to `tier` until the grace
+   * period ends. A product whose keys lapse differently by kind reads this: one whose evaluation
+   * must stop while a lapsed paid licence keeps what it had cannot tell them apart from `tier`
+   * alone, since a profile has one lapsed tier.
+   */
+  issuedTier: TTier
   expiry: Date | null
   graceMode: boolean
   customerId: string
@@ -161,7 +169,7 @@ export function createVerifier<TTier extends string>(
     }
 
     const { expiry, customerId, serial, quantity, version } = decodePayload(payload)
-    const rest = { expiry, customerId, serial, quantity, version }
+    const rest = { issuedTier: tier, expiry, customerId, serial, quantity, version }
 
     if (expiry && now > expiry) {
       if (now.getTime() <= expiry.getTime() + graceMs) {
