@@ -38,6 +38,11 @@
       "status": "unenforced",
       "reason": "Key-format version, for forward compatibility of the payload layout. It is consumed by the parser inside the vendored entitlement library rather than by Weaver, which is the correct home for it — the format is the library's concern (ENT-1).",
       "reviewBy": "2027-08-20"
+    },
+    "issuedTier": {
+      "status": "unenforced",
+      "reason": "Not a second signed value: it is the signed tier code, reported beside `tier` because past the grace period `tier` becomes the lapsed tier and a product whose keys lapse differently by kind needs to know what lapsed, ENT-18 (A verified key reports the tier it was issued as, beside the tier it resolves to). Every Weaver key lapses to Free the same way, so `tier` is what Weaver enforces (requireTier) and the issued tier grants nothing beyond it. Revisit if Weaver ever gives a kind of key its own lapse, such as a trial.",
+      "reviewBy": "2027-12-05"
     }
   }
 }
