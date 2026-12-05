@@ -3,7 +3,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { generateKeyPairSync } from 'node:crypto'
 import { encodeDateToBase36 } from '../src/license.js'
-import { ACCEPTED_PUBLIC_KEYS, signLicensePrefix } from '../src/license-signing.js'
+import { signLicensePrefix } from '../src/license-signing.js'
+import { createIssuer } from '../src/entitlement/issue/issuer.js'
+import { WEAVER_PROFILE } from '../src/license-profile.js'
+import { TIERS } from '../src/constants/vocabularies.js'
 
 /**
  * Config tier resolution tests.
@@ -18,6 +21,12 @@ import { ACCEPTED_PUBLIC_KEYS, signLicensePrefix } from '../src/license-signing.
  * same operator-supplied value, so the suite was certifying that anyone could grant themselves any
  * tier. Rewriting them to "still reach fabrick, somehow" would have preserved exactly the property
  * being removed. What replaces them asserts the closure directly.
+ *
+ * **The positive path came back on 2026-12-05**, when Weaver's production key shipped and the
+ * guard that named that moment fired. It is not the deleted shape: the key is minted by an
+ * authority the BUILD trusts, injected here by replacing the generated authority module, which is
+ * the one thing an operator cannot change (audit:authority-binding). An operator's key still
+ * resolves to Free beside it, which is what makes the positive results mean something.
  */
 
 // Store original env
@@ -176,19 +185,6 @@ describe('Config Tier Resolution', () => {
     expect(loadConfig().tier).toBe('free')
   })
 
-  /**
-   * Phase-scoped guard that names its own expiry (L-process-2026-08-04).
-   *
-   * While `ACCEPTED_PUBLIC_KEYS` is empty, NO key verifies — so the assertions above would also
-   * pass against a build that had no signature check at all, and the positive path is untestable
-   * here. That is correct for now and must not become permanent. This fails the moment the
-   * production public key ships, which is exactly when a real positive-path test becomes possible
-   * and must be written. Do not delete it without adding that test.
-   */
-  it('GUARD: restore positive-path tier tests once a production public key ships', () => {
-    expect(ACCEPTED_PUBLIC_KEYS).toHaveLength(0)
-  })
-
   it('should fall back to free on invalid LICENSE_KEY', async () => {
     process.env.LICENSE_HMAC_SECRET = 'test-secret'
     process.env.LICENSE_KEY = 'INVALID-KEY-FORMAT'
@@ -232,6 +228,100 @@ describe('Config Tier Resolution', () => {
     expect(config.tier).toBe('free')
     expect(config.licenseExpiry).toBeNull()
     expect(config.licenseGraceMode).toBe(false)
+    errorSpy.mockRestore()
+  })
+})
+
+/**
+ * The positive path: a key the build's own authority signed resolves to its tier.
+ *
+ * The production private key never comes near a test, so the build's trust set is replaced by a
+ * throwaway authority's public key, through the generated module that is its only source. The
+ * operator-minted key is the control: if it resolved to a paid tier here too, the positive cases
+ * would be passing because the replacement switched verification off, not because it verified.
+ */
+describe('Config Tier Resolution — a key signed by an authority the build trusts', () => {
+  const AUTHORITY = generateKeyPairSync('ed25519')
+  const AUTHORITY_PUB = (AUTHORITY.publicKey.export({ format: 'jwk' }) as { x: string }).x
+  const issuer = createIssuer(WEAVER_PROFILE, AUTHORITY.privateKey)
+
+  async function loadConfigTrustingTheAuthority() {
+    vi.resetModules()
+    vi.doMock('../src/generated/license-authority.js', () => ({
+      ACCEPTED_PUBLIC_KEYS: [{ publicKey: AUTHORITY_PUB, algorithm: 'ed25519' }],
+      CHANNEL: 'release',
+      IS_RELEASE: true
+    }))
+    const { loadConfig } = await import('../src/config.js')
+    return loadConfig()
+  }
+
+  beforeEach(() => {
+    delete process.env.LICENSE_KEY
+    delete process.env.LICENSE_KEY_FILE
+    delete process.env.PREMIUM_ENABLED
+    process.env.NODE_ENV = 'test'
+  })
+
+  afterEach(() => {
+    vi.doUnmock('../src/generated/license-authority.js')
+    vi.resetModules()
+    for (const key of Object.keys(process.env)) {
+      if (!(key in originalEnv)) delete process.env[key]
+    }
+    for (const [key, value] of Object.entries(originalEnv)) {
+      if (value !== undefined) process.env[key] = value
+    }
+  })
+
+  it('a SOLO key resolves to solo', async () => {
+    process.env.LICENSE_KEY = issuer.generateLicenseKey(TIERS.SOLO)
+    const config = await loadConfigTrustingTheAuthority()
+    expect(config.tier).toBe('solo')
+    expect(config.licenseGraceMode).toBe(false)
+  })
+
+  it('a TEAM key resolves to team', async () => {
+    process.env.LICENSE_KEY = issuer.generateLicenseKey(TIERS.TEAM)
+    expect((await loadConfigTrustingTheAuthority()).tier).toBe('team')
+  })
+
+  it('a FABRICK key resolves to fabrick, with the seats it was minted for', async () => {
+    process.env.LICENSE_KEY = issuer.generateLicenseKey(TIERS.FABRICK, { quantity: 12 })
+    const config = await loadConfigTrustingTheAuthority()
+    expect(config.tier).toBe('fabrick')
+    expect(config.licenseNodes).toBe(12)
+  })
+
+  it('a FREE key resolves to free', async () => {
+    process.env.LICENSE_KEY = issuer.generateLicenseKey(TIERS.FREE)
+    expect((await loadConfigTrustingTheAuthority()).tier).toBe('free')
+  })
+
+  it('a key with an expiry carries it', async () => {
+    const expiry = new Date()
+    expiry.setFullYear(expiry.getFullYear() + 1)
+    process.env.LICENSE_KEY = issuer.generateLicenseKey(TIERS.SOLO, { expiry })
+    const config = await loadConfigTrustingTheAuthority()
+    expect(config.tier).toBe('solo')
+    expect(config.licenseExpiry).not.toBeNull()
+    expect(config.licenseExpiry!.getUTCFullYear()).toBe(expiry.getUTCFullYear())
+  })
+
+  it('a verified LICENSE_KEY takes precedence over PREMIUM_ENABLED', async () => {
+    process.env.LICENSE_KEY = issuer.generateLicenseKey(TIERS.FABRICK)
+    process.env.PREMIUM_ENABLED = 'true'
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect((await loadConfigTrustingTheAuthority()).tier).toBe('fabrick')
+    warnSpy.mockRestore()
+  })
+
+  it('CONTROL: an operator-minted FABRICK key still resolves to free beside them', async () => {
+    process.env.LICENSE_KEY = operatorMintedKey('FAB')
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const config = await loadConfigTrustingTheAuthority()
+    expect(config.tier).toBe('free')
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('signature verification failed'))
     errorSpy.mockRestore()
   })
 })

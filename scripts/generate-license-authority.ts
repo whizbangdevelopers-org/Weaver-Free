@@ -31,7 +31,9 @@ import { parseArgs } from 'node:util'
 import {
   parseManifest,
   resolveChannel,
-  RELEASE_CHANNELS
+  RELEASE_CHANNELS,
+  type AuthorityManifest,
+  type AcceptedKey
 } from '../backend/src/entitlement/format/authority.js'
 
 export const MANIFEST = new URL('../backend/src/license-authority.json', import.meta.url).pathname
@@ -58,12 +60,16 @@ function literal(s: string): string {
  * trailing comma. One raw Ed25519 key is 43 characters, which puts even a single-key list past the
  * 100-column print width, so prettier never joins it onto the declaration's line.
  */
-function keyList(keys: readonly string[]): string {
-  return keys.length === 0 ? '[]' : `[\n${keys.map(k => `  ${literal(k)}`).join(',\n')}\n]`
+function keyList(keys: readonly AcceptedKey[]): string {
+  return keys.length === 0
+    ? '[]'
+    : `[\n${keys
+        .map(k => `  { publicKey: ${literal(k.publicKey)}, algorithm: ${literal(k.algorithm)} }`)
+        .join(',\n')}\n]`
 }
 
 /** Build the module text. Exported so the freshness auditor compares against the same function. */
-export function renderAuthority(channel: string, keys: readonly string[]): string {
+export function renderAuthority(channel: string, keys: readonly AcceptedKey[]): string {
   return `// Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
@@ -75,6 +81,8 @@ export function renderAuthority(channel: string, keys: readonly string[]): strin
 // the operator, so verification material an operator supplies is not verification. Enforced by
 // audit:authority-binding, not merely asserted by this comment.
 
+import type { AcceptedKey } from '../entitlement/format/authority.js'
+
 /** The channel this artifact was built for. */
 export const CHANNEL = ${literal(channel)} as const
 
@@ -82,14 +90,20 @@ export const CHANNEL = ${literal(channel)} as const
 export const IS_RELEASE = ${RELEASE_CHANNELS.includes(channel)}
 
 /**
- * Public keys this build accepts, base64url raw Ed25519, **newest first**.
+ * Keys this build accepts, **newest first**, each declaring its algorithm, which the verifier
+ * reads rather than inferring it from the key.
  *
  * Empty means every licence fails to verify and the host resolves to Free — the fail-closed
  * direction, and the correct state until the production keypair ceremony has run. Do not
  * "temporarily" add a key to get past it.
  */
-export const ACCEPTED_PUBLIC_KEYS: readonly string[] = ${keyList(keys)}
+export const ACCEPTED_PUBLIC_KEYS: readonly AcceptedKey[] = ${keyList(keys)}
 `
+}
+
+/** The committed manifest, parsed. */
+export function readManifest(): AuthorityManifest {
+  return parseManifest(JSON.parse(readFileSync(MANIFEST, 'utf-8')))
 }
 
 /**
@@ -100,13 +114,18 @@ export const ACCEPTED_PUBLIC_KEYS: readonly string[] = ${keyList(keys)}
  * a TYPO, and swallowing it writes a module stamped with the misspelling, trusting nothing, at
  * exit 0. Every licence then resolves to Free and the artifact looks deliberate.
  *
- * It is live today rather than hypothetical: `allowEmpty` is switched on automatically while the
- * manifest holds no keys, so `--channel realese` is currently a silent success. The window closes
- * once a key exists, which is an argument for fixing it now — after the ceremony the same typo
- * fails, so nobody would ever find this by hitting it.
+ * It was live before the ceremony: `allowEmpty` is switched on automatically while the manifest
+ * holds no keys, so `--channel realese` was a silent success until Weaver's production key landed
+ * on 2026-12-05. A manifest that empties again reopens it.
+ *
+ * It resolves the manifest it is given, the committed one by default, so its tests can hold an
+ * empty channel whatever the committed manifest holds.
  */
-export function resolveOrEmpty(channel: string, allowEmpty: boolean): string[] {
-  const manifest = parseManifest(JSON.parse(readFileSync(MANIFEST, 'utf-8')))
+export function resolveOrEmpty(
+  channel: string,
+  allowEmpty: boolean,
+  manifest: AuthorityManifest = readManifest()
+): AcceptedKey[] {
   try {
     return resolveChannel(manifest, channel)
   } catch (err) {
@@ -125,9 +144,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // Pre-ceremony the manifest legitimately has no keys, so allow-empty defaults on for `release`
   // ONLY while the manifest declares no keys at all. Once a key exists, an empty release channel
   // means someone deleted it, and that must fail.
-  const manifest = parseManifest(JSON.parse(readFileSync(MANIFEST, 'utf-8')))
+  const manifest = readManifest()
   const preCeremony = Object.keys(manifest.keys).length === 0
-  const keys = resolveOrEmpty(channel, values['allow-empty'] || preCeremony)
+  const keys = resolveOrEmpty(channel, values['allow-empty'] || preCeremony, manifest)
 
   if (keys.length === 0) {
     console.error(

@@ -12,6 +12,7 @@
 // on a laptop, and it is a claim about `ACCEPTED_PUBLIC_KEYS` rather than about this file, so it
 // gets asserted rather than assumed.
 import { createVerifier } from '../../src/entitlement/verify/verifier.js'
+import { ed25519 } from '../helpers/accepted-key.js'
 import { WEAVER_PROFILE } from '../../src/license-profile.js'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -60,7 +61,7 @@ describe('substitute licence hub — issuance', () => {
     })
     expect(status).toBe(200)
 
-    const parsed = createVerifier(WEAVER_PROFILE, [hub.publicKey]).parseLicenseKey(
+    const parsed = createVerifier(WEAVER_PROFILE, [ed25519(hub.publicKey)]).parseLicenseKey(
       body.key,
       new Date('2026-08-17T00:00:00Z')
     )
@@ -76,7 +77,7 @@ describe('substitute licence hub — issuance', () => {
     ] as const) {
       const { body } = await post('/checkout', { tier: name, expiresAt: '2027-06-15T00:00:00Z' })
       expect(
-        createVerifier(WEAVER_PROFILE, [hub.publicKey]).parseLicenseKey(
+        createVerifier(WEAVER_PROFILE, [ed25519(hub.publicKey)]).parseLicenseKey(
           body.key,
           new Date('2026-08-17T00:00:00Z')
         ).tier
@@ -113,12 +114,12 @@ describe('substitute licence hub — renewal (shape)', () => {
     // The OLD key stays cryptographically valid — renewal supersedes by expiry, not by
     // invalidation. Anything else would need a revocation channel the product does not have.
     expect(
-      createVerifier(WEAVER_PROFILE, [hub.publicKey])
+      createVerifier(WEAVER_PROFILE, [ed25519(hub.publicKey)])
         .parseLicenseKey(first.body.key, now)
         .expiry?.getUTCFullYear()
     ).toBe(2026)
     expect(
-      createVerifier(WEAVER_PROFILE, [hub.publicKey])
+      createVerifier(WEAVER_PROFILE, [ed25519(hub.publicKey)])
         .parseLicenseKey(renewed.body.key, now)
         .expiry?.getUTCFullYear()
     ).toBe(2027)
@@ -151,7 +152,7 @@ describe('substitute licence hub — cancellation is hub-side only', () => {
     // written to a row the host never reads, so a cancelled customer's key still resolves to its
     // paid tier until the key's own expiry. A test hub that pretended otherwise would model a
     // capability the product does not have and hide the exposure.
-    const parsed = createVerifier(WEAVER_PROFILE, [hub.publicKey]).parseLicenseKey(
+    const parsed = createVerifier(WEAVER_PROFILE, [ed25519(hub.publicKey)]).parseLicenseKey(
       issued.body.key,
       new Date('2026-08-17T00:00:00Z')
     )

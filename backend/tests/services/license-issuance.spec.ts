@@ -15,6 +15,7 @@
 // runs, and verified by the real `parseLicenseKey`. Nothing in between is faked.
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createVerifier } from '../../src/entitlement/verify/verifier.js'
+import { ed25519 } from '../helpers/accepted-key.js'
 import { WEAVER_PROFILE } from '../../src/license-profile.js'
 import { generateKeyPairSync } from 'node:crypto'
 
@@ -37,7 +38,7 @@ import { parseLicenseKey } from '../../src/license.js'
 import { TIERS } from '../../src/constants/vocabularies.js'
 
 const AUTHORITY = generateKeyPairSync('ed25519')
-const ACCEPTED = [(AUTHORITY.publicKey.export({ format: 'jwk' }) as { x: string }).x]
+const ACCEPTED = [ed25519((AUTHORITY.publicKey.export({ format: 'jwk' }) as { x: string }).x)]
 
 /** Verifier bound to the test authority — the product's real set stays untouched. */
 const TEST_VERIFIER = createVerifier(WEAVER_PROFILE, ACCEPTED)

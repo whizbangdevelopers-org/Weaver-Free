@@ -1,6 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 import { createVerifier } from '../src/entitlement/verify/verifier.js'
+import { ed25519 } from './helpers/accepted-key.js'
 import { WEAVER_PROFILE } from '../src/license-profile.js'
 import { describe, it, expect } from 'vitest'
 import { generateKeyPairSync, type KeyObject } from 'node:crypto'
@@ -32,7 +33,7 @@ const AUTHORITY = makeKeypair()
 const OTHER_AUTHORITY = makeKeypair()
 
 /** The accepted set for the assertions below — the product's real set stays untouched. */
-const ACCEPTED = [AUTHORITY.publicB64]
+const ACCEPTED = [ed25519(AUTHORITY.publicB64)]
 
 /**
  * Payload layout, after the widening to 24 bytes: version(1) issued(4) expiry(4) customerId(4) serial(8) quantity(3).
@@ -284,7 +285,7 @@ describe('License Key System', () => {
     it('rejects a malformed entry in the accepted set rather than treating it as a match', () => {
       const key = generateKey('WVS', new Date(), new Date('2027-12-31'), 'TST1')
       expect(() =>
-        createVerifier(WEAVER_PROFILE, ['not-a-key']).parseLicenseKey(key, undefined)
+        createVerifier(WEAVER_PROFILE, [ed25519('not-a-key')]).parseLicenseKey(key, undefined)
       ).toThrow('signature verification failed')
     })
   })
@@ -311,7 +312,7 @@ describe('License Key System', () => {
       const older = makeKeypair()
       const prefix = `WVR-WVS-1${'A'.repeat(23)}`
       const key = `${prefix}-${signLicensePrefix(prefix, older.privateKey)}`
-      const rotationSet = [AUTHORITY.publicB64, older.publicB64]
+      const rotationSet = [ed25519(AUTHORITY.publicB64), ed25519(older.publicB64)]
       expect(createVerifier(WEAVER_PROFILE, rotationSet).parseLicenseKey(key, undefined).tier).toBe(
         'solo'
       )

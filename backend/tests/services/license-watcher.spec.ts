@@ -10,6 +10,7 @@
 // system clock, which is why it had no tests.
 import { describe, it, expect } from 'vitest'
 import { createVerifier } from '../../src/entitlement/verify/verifier.js'
+import { ed25519 } from '../helpers/accepted-key.js'
 import { WEAVER_PROFILE } from '../../src/license-profile.js'
 import {
   resolveLicense,
@@ -35,7 +36,7 @@ import { TIERS } from '../../src/constants/vocabularies.js'
  * watcher, not about which authority signed, and they must stay testable meanwhile.
  */
 const AUTHORITY = generateKeyPairSync('ed25519')
-const ACCEPTED = [(AUTHORITY.publicKey.export({ format: 'jwk' }) as { x: string }).x]
+const ACCEPTED = [ed25519((AUTHORITY.publicKey.export({ format: 'jwk' }) as { x: string }).x)]
 
 /**
  * A verifier bound to the test authority.
