@@ -18,6 +18,7 @@ import { generateKeyPairSync } from 'node:crypto'
 
 import { WEAVER_PROFILE } from '../src/license-profile.js'
 import { createVerifier } from '../src/entitlement/verify/verifier.js'
+import { ed25519 } from './helpers/accepted-key.js'
 import { createIssuer } from '../src/entitlement/issue/issuer.js'
 import { parseManifest, resolveChannel } from '../src/entitlement/format/authority.js'
 import { format, resolveConfig } from 'prettier'
@@ -82,7 +83,7 @@ describe('WEAVER_PROFILE', () => {
   it('round-trips every mintable tier through a real key', () => {
     const { privateKey, pub } = keypair()
     const issuer = createIssuer(WEAVER_PROFILE, privateKey)
-    const verifier = createVerifier(WEAVER_PROFILE, [pub])
+    const verifier = createVerifier(WEAVER_PROFILE, [ed25519(pub)])
 
     for (const tier of [TIERS.FREE, TIERS.SOLO, TIERS.TEAM, TIERS.FABRICK] as const) {
       const key = issuer.generateLicenseKey(tier, { expiry: new Date('2099-01-01'), quantity: 2 })
@@ -116,24 +117,33 @@ describe('the generated authority module', () => {
     const testKeys = Object.values(manifest.keys)
       .filter(k => k.kind === 'test')
       .map(k => k.publicKey)
-    for (const k of testKeys) expect(ACCEPTED_PUBLIC_KEYS).not.toContain(k)
+    const accepted = ACCEPTED_PUBLIC_KEYS.map(k => k.publicKey)
+    for (const k of testKeys) expect(accepted).not.toContain(k)
   })
 })
 
-describe('pre-ceremony state — fail closed', () => {
+describe('the release trust set, after the ceremony', () => {
   /**
-   * Phase-scoped, and it names its own expiry deliberately.
-   *
-   * While the trust set is empty NO key verifies, so the assertions below would also pass against a
-   * build with no signature check at all. That is correct for now and must not become permanent.
-   * This fails the moment the production public key ships — which is exactly when the positive-path
-   * tests become possible and must be written.
+   * This was a guard that the trust set stayed EMPTY, named to fail the moment the production key
+   * shipped, which it did on 2026-12-05 (`prod-2026`). The positive-path tests it asked for are in
+   * config-tier.spec.ts. What it guards now is the opposite: an empty release trust set after the
+   * ceremony means someone removed the key, and every customer's licence would resolve to Free.
    */
-  it('GUARD: trust set is empty until the ceremony has run', () => {
-    expect(ACCEPTED_PUBLIC_KEYS).toHaveLength(0)
-    expect(acceptedKeyCount).toBe(0)
+  it('trusts at least one key, every one of them a production key', () => {
+    expect(ACCEPTED_PUBLIC_KEYS.length).toBeGreaterThan(0)
+    expect(acceptedKeyCount).toBe(ACCEPTED_PUBLIC_KEYS.length)
+    const manifest = parseManifest(JSON.parse(readFileSync(MANIFEST, 'utf-8')))
+    const production = Object.values(manifest.keys)
+      .filter(k => k.kind === 'production')
+      .map(k => k.publicKey)
+    for (const k of ACCEPTED_PUBLIC_KEYS) {
+      expect(production).toContain(k.publicKey)
+      expect(k.algorithm).toBe('ed25519')
+    }
   })
+})
 
+describe('a key from outside the trust set — fail closed', () => {
   it('a real, correctly-minted key still resolves to nothing', () => {
     // The realistic attack: an operator with the source mints a syntactically perfect key. Only the
     // signature separates it from a real one, and the accepted set is what decides.
@@ -173,22 +183,32 @@ describe('requireTier stays product policy', () => {
  * deliberate pre-ceremony state. It used to also swallow `unknown channel`, so a mistyped
  * `--channel` wrote a module stamped with the misspelling, trusting nothing, at exit 0.
  *
- * Live rather than hypothetical: `allowEmpty` is switched on automatically while the manifest
- * holds no keys, so that typo is a silent success today and stops being one only after the
- * ceremony — meaning nobody would ever discover it by hitting it.
+ * `allowEmpty` is switched on automatically while the manifest holds no keys, so that typo was a
+ * silent success until the ceremony, and would be again in a manifest that emptied. These cases
+ * hold a pre-ceremony manifest of their own, so they do not change meaning with the committed one.
  */
 describe('generate-license-authority — channel resolution', () => {
+  const PRE_CEREMONY = parseManifest({
+    product: 'weaver',
+    keys: {},
+    channels: { release: [], dev: [] }
+  })
+
   it('throws on an unknown channel even when empty channels are tolerated', () => {
-    expect(() => resolveOrEmpty('realese', true)).toThrow(/unknown channel/)
+    expect(() => resolveOrEmpty('realese', true, PRE_CEREMONY)).toThrow(/unknown channel/)
   })
 
   it('still tolerates a declared-but-empty channel — the pre-ceremony state', () => {
-    // The IGNORE half. If this threw, the repo could not generate its own committed artifact.
-    expect(resolveOrEmpty('release', true)).toEqual([])
+    // The IGNORE half. If this threw, a repo before its ceremony could not generate its artifact.
+    expect(resolveOrEmpty('release', true, PRE_CEREMONY)).toEqual([])
   })
 
   it('refuses an empty channel when empties are not allowed', () => {
-    expect(() => resolveOrEmpty('release', false)).toThrow(/resolves to no keys/)
+    expect(() => resolveOrEmpty('release', false, PRE_CEREMONY)).toThrow(/resolves to no keys/)
+  })
+
+  it('resolves the committed manifest when given none', () => {
+    expect(resolveOrEmpty('release', false)).toEqual([...ACCEPTED_PUBLIC_KEYS])
   })
 })
 
@@ -200,7 +220,7 @@ describe('generate-license-authority — channel resolution', () => {
  * empty case. One and two keys are checked here, at an Ed25519 key's real length of 43 characters.
  */
 describe('generate-license-authority — output is prettier-formatted', () => {
-  const key = (c: string) => c.repeat(43)
+  const key = (c: string) => ed25519(c.repeat(43))
   const prettierFormat = async (src: string) => {
     const filepath = new URL('../src/generated/license-authority.ts', import.meta.url).pathname
     const config = await resolveConfig(filepath)
@@ -210,7 +230,7 @@ describe('generate-license-authority — output is prettier-formatted', () => {
   for (const [name, keys] of [
     ['no keys', []],
     ['one key', [key('A')]],
-    ['two keys', [key('B'), `a-_${key('C').slice(3)}`]]
+    ['two keys', [key('B'), ed25519(`a-_${'C'.repeat(40)}`)]]
   ] as const) {
     it(`is unchanged by prettier with ${name}`, async () => {
       const src = renderAuthority('release', keys)

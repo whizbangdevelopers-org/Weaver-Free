@@ -9,6 +9,8 @@
 // the operator, so verification material an operator supplies is not verification. Enforced by
 // audit:authority-binding, not merely asserted by this comment.
 
+import type { AcceptedKey } from '../entitlement/format/authority.js'
+
 /** The channel this artifact was built for. */
 export const CHANNEL = 'release' as const
 
@@ -16,10 +18,13 @@ export const CHANNEL = 'release' as const
 export const IS_RELEASE = true
 
 /**
- * Public keys this build accepts, base64url raw Ed25519, **newest first**.
+ * Keys this build accepts, **newest first**, each declaring its algorithm, which the verifier
+ * reads rather than inferring it from the key.
  *
  * Empty means every licence fails to verify and the host resolves to Free — the fail-closed
  * direction, and the correct state until the production keypair ceremony has run. Do not
  * "temporarily" add a key to get past it.
  */
-export const ACCEPTED_PUBLIC_KEYS: readonly string[] = []
+export const ACCEPTED_PUBLIC_KEYS: readonly AcceptedKey[] = [
+  { publicKey: 'zBZLommfAGVj0kcUh4rcM-91x3teH4_eyq2HW-wxb9o', algorithm: 'ed25519' }
+]

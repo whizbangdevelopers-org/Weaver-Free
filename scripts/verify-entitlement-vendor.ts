@@ -22,13 +22,25 @@
  * the answer and therefore fails.
  */
 
-import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import {
+  readFileSync,
+  existsSync,
+  readdirSync,
+  statSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync
+} from 'node:fs'
+import { join, relative, dirname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { execFileSync } from 'node:child_process'
 import {
   DEFAULT_UPSTREAM,
   VENDOR_DIR,
   CODE_DIR,
   SUBTREES,
+  VENDORED_FILES,
   expectedTree,
   expectedFiles
 } from './vendor-entitlement.js'
@@ -156,6 +168,83 @@ if (corpusFailures.length > 0) {
 }
 const catchCount = CASES.filter(c => c.catches).length
 console.log(`auditor-contract: catch=${catchCount} ignore=${CASES.length - catchCount}`)
+
+/**
+ * The expected tree is upstream as COMMITTED at the stamped rev, never its working tree.
+ *
+ * The corpus above proves the comparison; this proves what it compares against, in a throwaway
+ * upstream repository. Until 2026-12-05 the expected tree was read from upstream's working tree and
+ * stamped with its last commit, so an upstream edit in progress failed a correct vendored copy:
+ * it refused a push that day, naming two files whose committed bytes matched exactly. The IGNORE
+ * half is that failure; the CATCH half is that a committed change is still seen.
+ */
+function committedStateFailures(): string[] {
+  const dir = mkdtempSync(join(tmpdir(), 'entitlement-vendor-corpus-'))
+  const who = 'corpus'
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-C', dir, ...args], {
+      encoding: 'utf-8',
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: who,
+        GIT_AUTHOR_EMAIL: `${who}@example.invalid`,
+        GIT_COMMITTER_NAME: who,
+        GIT_COMMITTER_EMAIL: `${who}@example.invalid`
+      }
+    })
+  const header =
+    '// Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.\n// corpus\n\n'
+  const write = (path: string, body: string) => {
+    mkdirSync(dirname(join(dir, path)), { recursive: true })
+    writeFileSync(join(dir, path), header + body)
+  }
+  const standalone = (rev: string) => [...expectedFiles(dir, rev).values()].join('')
+  const failures: string[] = []
+  try {
+    git('init', '-q')
+    write('code/src/format/a.ts', "export const a = 'one'\n")
+    for (const [from] of VENDORED_FILES) write(from, "export const s = 'one'\n")
+    git('add', '-A')
+    git('commit', '-q', '-m', 'one')
+
+    // IGNORE: an upstream edit not yet committed reaches nothing a vendor run copies.
+    write('code/src/format/a.ts', "export const a = 'two'\n")
+    write('code/src/format/b.ts', "export const b = 'two'\n")
+    for (const [from] of VENDORED_FILES) write(from, "export const s = 'two'\n")
+    const before = expectedTree(dir)
+    const seen = [...before.files.values()].join('') + standalone(before.rev)
+    if (seen.includes("'two'")) {
+      failures.push(
+        '  FALSE POSITIVE: an upstream edit not yet committed reached the expected tree'
+      )
+    }
+    if (!before.files.get('format/a.ts')?.includes("'one'")) {
+      failures.push('  MISSED: a committed upstream file is absent from the expected tree')
+    }
+
+    // CATCH: once committed, the change is what a vendor run copies and what this audit expects.
+    git('add', '-A')
+    git('commit', '-q', '-m', 'two')
+    const after = expectedTree(dir)
+    if (!after.files.get('format/a.ts')?.includes("'two'") || !after.files.has('format/b.ts')) {
+      failures.push('  MISSED: a committed upstream change is absent from the expected tree')
+    }
+    if (!standalone(after.rev).includes("'two'")) {
+      failures.push('  MISSED: a committed change to a standalone vendored file is absent')
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+  return failures
+}
+
+const stateFailures = committedStateFailures()
+if (stateFailures.length > 0) {
+  console.error('audit:entitlement-vendor — COMMITTED-STATE SELF-TEST FAILED, refusing to scan:')
+  console.error(stateFailures.join('\n'))
+  process.exit(1)
+}
+console.log('committed-state self-test: catch=2 ignore=1')
 
 if (process.argv.includes('--self-test')) process.exit(0)
 

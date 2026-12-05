@@ -25,15 +25,7 @@
  * Check: `npm run audit:entitlement-vendor`
  */
 
-import {
-  readFileSync,
-  writeFileSync,
-  mkdirSync,
-  rmSync,
-  readdirSync,
-  statSync,
-  existsSync
-} from 'node:fs'
+import { writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs'
 import { join, relative, dirname } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
@@ -80,16 +72,6 @@ export function reheader(source: string, rev: string): string {
   const m = HEADER_RE.exec(source)
   if (!m) throw new Error('vendored file has no recognisable copyright header')
   return weaverHeader(rev) + '\n' + source.slice(m[0].length).replace(/^\n+/, '')
-}
-
-export function walkTs(dir: string): string[] {
-  const out: string[] = []
-  for (const entry of readdirSync(dir)) {
-    const full = join(dir, entry)
-    if (statSync(full).isDirectory()) out.push(...walkTs(full))
-    else if (entry.endsWith('.ts')) out.push(full)
-  }
-  return out
 }
 
 /** The upstream paths this repo vendors from, derived rather than restated. */
@@ -153,27 +135,62 @@ export function contentRev(upstream: string): string {
   return rev
 }
 
-/** What the vendored tree SHOULD contain, given an upstream checkout. */
+/**
+ * A file's bytes as upstream COMMITTED them at `rev`.
+ *
+ * Every vendored byte is read from git at the rev its header names, never from upstream's working
+ * tree. Reading the working tree stamped uncommitted content with a commit that does not contain
+ * it, so a vendor step run beside an edit in progress would copy that edit under a false
+ * provenance, and the auditor failed a correct copy whenever upstream was mid-edit. Measured
+ * 2026-12-05: an upstream change being written (not yet committed) refused this repo's push with
+ * DRIFTED on two files whose committed bytes matched exactly.
+ */
+function committed(upstream: string, rev: string, path: string): string {
+  return execFileSync('git', ['-C', upstream, 'show', `${rev}:${path}`], {
+    encoding: 'utf-8',
+    maxBuffer: 16 * 1024 * 1024
+  })
+}
+
+/** The `.ts` files under an upstream directory as committed at `rev`, repository-relative. */
+function committedTs(upstream: string, rev: string, dir: string): string[] {
+  return execFileSync('git', ['-C', upstream, 'ls-tree', '-r', '--name-only', rev, '--', dir], {
+    encoding: 'utf-8'
+  })
+    .split('\n')
+    .filter(path => path.endsWith('.ts'))
+}
+
+/** What the vendored tree SHOULD contain: upstream's vendored paths as committed at the content rev. */
 export function expectedTree(upstream: string): { rev: string; files: Map<string, string> } {
   const rev = contentRev(upstream)
 
   const files = new Map<string, string>()
   for (const subtree of SUBTREES) {
-    const root = join(upstream, 'code/src', subtree)
-    for (const file of walkTs(root)) {
-      files.set(join(subtree, relative(root, file)), reheader(readFileSync(file, 'utf-8'), rev))
+    const dir = `code/src/${subtree}`
+    for (const path of committedTs(upstream, rev, dir)) {
+      files.set(join(subtree, relative(dir, path)), reheader(committed(upstream, rev, path), rev))
     }
   }
   return { rev, files }
 }
 
-/** Standalone vendored files, keyed by their path relative to `code/`. */
+/** Standalone vendored files, keyed by their path relative to `code/`, as committed at `rev`. */
 export function expectedFiles(upstream: string, rev: string): Map<string, string> {
   const out = new Map<string, string>()
   for (const [from, to] of VENDORED_FILES) {
-    out.set(to, reheader(readFileSync(join(upstream, from), 'utf-8'), rev))
+    out.set(to, reheader(committed(upstream, rev, from), rev))
   }
   return out
+}
+
+/** Vendored upstream paths with uncommitted changes: what a vendor run will NOT carry. */
+export function uncommittedUpstream(upstream: string): string[] {
+  return execFileSync('git', ['-C', upstream, 'status', '--porcelain', '--', ...UPSTREAM_PATHS], {
+    encoding: 'utf-8'
+  })
+    .split('\n')
+    .filter(Boolean)
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -186,6 +203,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
 
   const { rev, files } = expectedTree(upstream)
+
+  const pending = uncommittedUpstream(upstream)
+  if (pending.length > 0) {
+    console.warn(
+      `vendor-entitlement: wbd-entitlement has uncommitted changes under vendored paths; vendoring ` +
+        `the committed state at ${rev}, not them:\n${pending.map(l => `  ${l}`).join('\n')}`
+    )
+  }
 
   // Remove only the subtrees this script OWNS, never the whole directory.
   //

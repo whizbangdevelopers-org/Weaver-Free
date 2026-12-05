@@ -1,13 +1,14 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@42d03ca — do not edit here.
+// VENDORED from wbd-entitlement@9e37986 — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 import { createPublicKey, verify as cryptoVerify, type KeyObject } from 'node:crypto'
 import { base32Decode, SIGNATURE_BYTES, SIGNATURE_B32_LENGTH } from '../format/base32.js'
 import { decodePayload, keyRegex, signedPrefix, splitKey } from '../format/payload.js'
 import { graceDaysOf, type ProductProfile } from '../format/profile.js'
+import type { AcceptedKey, SignatureAlgorithm } from '../format/authority.js'
 
 /**
  * Licence verification.
@@ -62,13 +63,22 @@ export interface Verifier<TTier extends string> {
   readonly acceptedKeyCount: number
 }
 
-/** Build a verifying KeyObject from a base64url raw Ed25519 public key. */
-function publicKeyFromRaw(base64url: string): KeyObject | null {
-  try {
-    return createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: base64url }, format: 'jwk' })
-  } catch {
-    return null
-  }
+/**
+ * How each declared algorithm turns a manifest's public key into a verifying key, and the digest
+ * `crypto.verify` takes for it (none, for Ed25519). The verifier reads a key's algorithm from its
+ * declaration, never from the key's shape; a second algorithm is a second entry here.
+ */
+const ALGORITHMS: Record<SignatureAlgorithm, { keyFrom(publicKey: string): KeyObject | null; digest: null }> = {
+  ed25519: {
+    keyFrom(base64url) {
+      try {
+        return createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: base64url }, format: 'jwk' })
+      } catch {
+        return null
+      }
+    },
+    digest: null,
+  },
 }
 
 /**
@@ -94,10 +104,21 @@ function publicKeyFromRaw(base64url: string): KeyObject | null {
  */
 export function createVerifier<TTier extends string>(
   profile: ProductProfile<TTier>,
-  acceptedKeys: readonly string[],
+  acceptedKeys: readonly AcceptedKey[],
 ): Verifier<TTier> {
   const regex = keyRegex(profile)
   const graceMs = graceDaysOf(profile) * 24 * 60 * 60 * 1000
+
+  // Each key's declared algorithm is read here, once. One this verifier cannot check refuses the
+  // binding outright: skipping it would leave a build that trusts less than its manifest says, and
+  // nothing would show it until a customer's key failed.
+  const bound = acceptedKeys.map(({ publicKey, algorithm }) => {
+    if (!Object.prototype.hasOwnProperty.call(ALGORITHMS, algorithm)) {
+      throw new Error(`accepted key declares algorithm '${String(algorithm)}', which this verifier cannot check`)
+    }
+    const scheme = ALGORITHMS[algorithm]
+    return { key: scheme.keyFrom(publicKey), digest: scheme.digest }
+  })
 
   function verifySignature(signedMessage: string, signatureB32: string): boolean {
     if (signatureB32.length !== SIGNATURE_B32_LENGTH) return false
@@ -109,11 +130,10 @@ export function createVerifier<TTier extends string>(
 
     // An empty accepted set verifies nothing. Stated explicitly because the loop would return
     // false anyway: a reader must not have to infer fail-closed behaviour from an absent iteration.
-    for (const raw of acceptedKeys) {
-      const key = publicKeyFromRaw(raw)
+    for (const { key, digest } of bound) {
       if (!key) continue
       try {
-        if (cryptoVerify(null, message, key, signature)) return true
+        if (cryptoVerify(digest, message, key, signature)) return true
       } catch {
         // A key that cannot be used to verify is treated as no match, never as a match.
         continue

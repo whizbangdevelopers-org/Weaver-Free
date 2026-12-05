@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@42d03ca — do not edit here.
+// VENDORED from wbd-entitlement@9e37986 — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 /**
@@ -35,9 +35,30 @@
  */
 export type KeyKind = 'production' | 'test'
 
+/**
+ * The signature algorithms a key may declare. Every key says what it is, and the verifier reads
+ * that rather than assuming, so a second algorithm is one more entry here and one more manifest
+ * key, trusted beside the first during a migration. Ed25519 is the only one today.
+ */
+export const SIGNATURE_ALGORITHMS = ['ed25519'] as const
+export type SignatureAlgorithm = (typeof SIGNATURE_ALGORITHMS)[number]
+
+export function isSignatureAlgorithm(value: unknown): value is SignatureAlgorithm {
+  return (SIGNATURE_ALGORITHMS as readonly unknown[]).includes(value)
+}
+
+/** A key a build trusts: what a channel resolves to, and what a verifier is bound with. */
+export interface AcceptedKey {
+  /** The public key, in the form its algorithm defines; for Ed25519, raw base64url, the JWK's `x`. */
+  readonly publicKey: string
+  readonly algorithm: SignatureAlgorithm
+}
+
 export interface AuthorityKey {
-  /** Raw Ed25519 public key, base64url — the `x` of the JWK. */
+  /** The public key, in the form `algorithm` defines; for Ed25519, raw base64url, the JWK's `x`. */
   publicKey: string
+  /** Declared, never inferred from the key's length. */
+  algorithm: SignatureAlgorithm
   kind: KeyKind
   /** ISO date the key entered the manifest. Rotation is readable from these. */
   addedAt: string
@@ -71,7 +92,10 @@ export class AuthorityError extends Error {
 /** Channels whose builds reach customers. These may never trust a `test` key. */
 export const RELEASE_CHANNELS: readonly string[] = ['release']
 
-const B64URL = /^[A-Za-z0-9_-]{43}$/ // 32 raw bytes, unpadded base64url
+/** The shape a public key of each algorithm takes in a manifest. */
+const PUBLIC_KEY_SHAPE: Record<SignatureAlgorithm, { pattern: RegExp; description: string }> = {
+  ed25519: { pattern: /^[A-Za-z0-9_-]{43}$/, description: 'a 32-byte base64url Ed25519 public key' },
+}
 
 /**
  * Validate a manifest and resolve one channel to its ordered public keys.
@@ -80,7 +104,7 @@ const B64URL = /^[A-Za-z0-9_-]{43}$/ // 32 raw bytes, unpadded base64url
  * fail; it must never fall back to trusting nothing (which looks like a working Free-tier build and
  * would ship) or to trusting everything.
  */
-export function resolveChannel(manifest: AuthorityManifest, channel: string): string[] {
+export function resolveChannel(manifest: AuthorityManifest, channel: string): AcceptedKey[] {
   const names = manifest.channels[channel]
   if (!names) {
     throw new AuthorityError(
@@ -89,7 +113,7 @@ export function resolveChannel(manifest: AuthorityManifest, channel: string): st
   }
 
   const isRelease = RELEASE_CHANNELS.includes(channel)
-  const out: string[] = []
+  const out: AcceptedKey[] = []
   const seen = new Set<string>()
 
   for (const name of names) {
@@ -97,10 +121,15 @@ export function resolveChannel(manifest: AuthorityManifest, channel: string): st
     if (!key) {
       throw new AuthorityError(`channel '${channel}' references undefined key '${name}'`)
     }
-    if (!B64URL.test(key.publicKey)) {
+    // Checked here as well as in parseManifest: a manifest built in code reaches this without it.
+    if (!isSignatureAlgorithm(key.algorithm)) {
       throw new AuthorityError(
-        `key '${name}' is not a 32-byte base64url Ed25519 public key: '${key.publicKey}'`,
+        `key '${name}' declares algorithm '${String(key.algorithm)}' — must be one of ${SIGNATURE_ALGORITHMS.join(', ')}`,
       )
+    }
+    const shape = PUBLIC_KEY_SHAPE[key.algorithm]
+    if (!shape.pattern.test(key.publicKey)) {
+      throw new AuthorityError(`key '${name}' is not ${shape.description}: '${key.publicKey}'`)
     }
     // THE channel invariant. A test authority in a release build hands a signing oracle to anyone
     // who has cloned the harness, and it is invisible in the artifact.
@@ -113,7 +142,7 @@ export function resolveChannel(manifest: AuthorityManifest, channel: string): st
       throw new AuthorityError(`channel '${channel}' lists the same public key twice ('${name}')`)
     }
     seen.add(key.publicKey)
-    out.push(key.publicKey)
+    out.push({ publicKey: key.publicKey, algorithm: key.algorithm })
   }
 
   if (out.length === 0) {
@@ -140,6 +169,12 @@ export function parseManifest(raw: unknown): AuthorityManifest {
   for (const [name, key] of Object.entries(m.keys)) {
     if (key.kind !== 'production' && key.kind !== 'test') {
       throw new AuthorityError(`key '${name}' has kind '${key.kind}' — must be production or test`)
+    }
+    if (!isSignatureAlgorithm(key.algorithm)) {
+      throw new AuthorityError(
+        `key '${name}' declares algorithm '${String(key.algorithm)}' — every key declares one of ` +
+          `${SIGNATURE_ALGORITHMS.join(', ')}, never left to be inferred`,
+      )
     }
     if (typeof key.addedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(key.addedAt)) {
       throw new AuthorityError(`key '${name}' needs an addedAt date (YYYY-MM-DD)`)
