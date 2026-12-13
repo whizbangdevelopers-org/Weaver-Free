@@ -728,3 +728,11 @@ code/src/boot/window-number.ts
 # the rule holds only while the lists are complete. Shared 2026-10-22: one pure judgement and one
 # corpus serve every repo; each repo's package.json files carry its own lists.
 code/scripts/verify-install-scripts.ts
+
+# getLessonsLearned and getKnownGotchas read the knowledge store, not docs/development/'s read-only
+# archive from before it (2026-12-13, Mark's choice), and one gate holds each tool to the store:
+# every active entry served, nothing else. Built in the template first, then fed to Gantry and
+# Weaver. Gantry's getKnownGotchas had moved on 2026-10-31 and nothing carried it to the others,
+# which is why the gate is shared rather than copied. NOT shared: the tools, whose docstrings carry
+# each repository's own history.
+code/scripts/verify-mcp-parser-baseline.ts
