@@ -35,6 +35,11 @@ buildNpmPackage rec {
   makeCacheWritable = true;
   nodejs = nodejs_24;
 
+  # Only the install scripts allowScripts approves, as nixos/package.nix does and for its reason:
+  # with no flags, npmConfigHook's `npm rebuild` runs every dependency's install script, and the
+  # sandbox's npm reads neither allowScripts nor strict-allow-scripts.
+  npmRebuildFlags = [ "better-sqlite3" ];
+
   buildPhase = ''
     rm -rf node_modules/sass-embedded node_modules/sass-embedded-*
 
