@@ -1,0 +1,7 @@
+{
+  "name": "quasar-pwa-app",
+  "version": "1.0.0",
+  "description": "Quasar's PWA mode folder. Declares no dependencies on purpose: the service worker's packages are declared and locked in ../package.json, and a dependency added here would be installed by every build with no lockfile review.",
+  "private": true,
+  "type": "module"
+}

@@ -33,18 +33,22 @@ quasar.config.*.temporary.compiled.*.cjs
 # Electron
 /src-electron/dist
 
-# PWA — scaffold output, not source
+# PWA — src-pwa/package.json and src-pwa/package-lock.json are TRACKED, and declare nothing.
 #
-# `quasar build -m pwa` re-runs the PWA mode installation whenever these are absent, copying
-# @quasar/app-vite/templates/pwa/common verbatim. Verified 2026-08-17 by removing both and
-# rebuilding: the build succeeded and recreated them byte-identical to the template.
+# They were ignored here from 2026-08-17 as scaffold output, and that was the defect. Whenever
+# src-pwa/node_modules is absent (every clone, every push worktree), `quasar build -m pwa` runs
+# `npm install` inside src-pwa (@quasar/app-vite lib/modes/modes-utils.js, ensureModeDeps). With
+# the manifest untracked it first wrote Quasar's own template there, which declares
+# register-service-worker and workbox-* by range and ships no lockfile, so every build resolved the
+# newest versions from the public registry: no lock, and none of the six days every dependency
+# version waits before this repository adopts it. On 2026-12-15 that install
+# failed a push with ETARGET: @babel/core 7.29.20, published four minutes earlier, required an
+# @babel/helpers 7.29.20 that was not published yet. The archetype and Gantry track both files.
 #
-# So deleting them is futile and tracking them is wrong — they carry nothing project-specific,
-# they duplicate deps this package.json already declares at newer ranges, and they would drift
-# against the template on every Quasar upgrade. The real PWA sources next to them
-# (manifest.json, register-sw.ts, sw/) stay tracked.
-/src-pwa/package.json
-/src-pwa/package-lock.json
+# The service worker's packages are declared and locked in ../package.json. src-pwa's manifest
+# declares no dependency, so Quasar's install there fetches nothing and the build resolves from
+# the root's locked tree. Never ignore them again, and never add a dependency to
+# src-pwa/package.json: add it to ../package.json.
 
 # IDE
 .idea/
