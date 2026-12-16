@@ -19,13 +19,18 @@ export interface TierViewConfig {
   features: string[]
 }
 
+// Each paid view's import carries a @ts-ignore on the line directly above it, because the Free
+// repository has no components/weaver/ or components/fabrick/ and its build would otherwise fail to
+// compile. A suppression covers only the next line, so it sits on the import itself, inside the
+// try: when prettier split each loader over several lines on 2026-11-22, the suppressions were
+// left above `loader:` and the Free build failed. A unit test holds every import to it.
 export const TIER_VIEWS: Record<string, TierViewConfig> = {
   network: {
     minimumTier: TIERS.SOLO,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/weaver/NetworkView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
@@ -41,10 +46,10 @@ export const TIER_VIEWS: Record<string, TierViewConfig> = {
   },
   templates: {
     minimumTier: TIERS.SOLO,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/weaver/TemplatesView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
@@ -60,10 +65,10 @@ export const TIER_VIEWS: Record<string, TierViewConfig> = {
   },
   'host-detail': {
     minimumTier: TIERS.FREE,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/weaver/HostDetailView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
@@ -80,10 +85,10 @@ export const TIER_VIEWS: Record<string, TierViewConfig> = {
   },
   notifications: {
     minimumTier: TIERS.FREE,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/weaver/NotificationsView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
@@ -99,10 +104,10 @@ export const TIER_VIEWS: Record<string, TierViewConfig> = {
   },
   settings: {
     minimumTier: TIERS.FREE,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/weaver/SettingsView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
@@ -118,10 +123,10 @@ export const TIER_VIEWS: Record<string, TierViewConfig> = {
   },
   users: {
     minimumTier: TIERS.FABRICK,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/fabrick/UsersView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
@@ -137,10 +142,10 @@ export const TIER_VIEWS: Record<string, TierViewConfig> = {
   },
   'user-detail': {
     minimumTier: TIERS.FABRICK,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/fabrick/UserDetailView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
@@ -156,10 +161,10 @@ export const TIER_VIEWS: Record<string, TierViewConfig> = {
   },
   audit: {
     minimumTier: TIERS.FABRICK,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/fabrick/AuditView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
@@ -175,10 +180,10 @@ export const TIER_VIEWS: Record<string, TierViewConfig> = {
   },
   'fleet-bridges': {
     minimumTier: TIERS.FABRICK,
-    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-    // @ts-ignore - tier-gated path sync-excluded from Free repo
     loader: async () => {
       try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore - tier-gated path sync-excluded from Free repo
         return await import('../components/fabrick/FleetBridgesView.js')
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code
