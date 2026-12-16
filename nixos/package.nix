@@ -44,6 +44,15 @@ pkgs.buildNpmPackage rec {
   makeCacheWritable = true;
   nodejs = pkgs.nodejs_24;
 
+  # Install scripts run only for packages allowScripts approves, here as on a host. nixpkgs'
+  # npmConfigHook installs with `npm ci --ignore-scripts` and then runs `npm rebuild` with these
+  # flags; with none it is a bare rebuild, which runs every dependency's install script. The
+  # sandbox's npm (11.11.0 with Node 24) reads neither allowScripts nor strict-allow-scripts, so
+  # nothing else would stop a denied one (esbuild's and @parcel/watcher's ran here until
+  # 2026-12-15). Name each package code/package.json's allowScripts approves, and nothing else;
+  # audit:install-scripts holds every buildNpmPackage to that.
+  npmRebuildFlags = [ "better-sqlite3" ];
+
   buildPhase = ''
     # Remove sass-embedded (ships pre-built dart binary that fails in Nix sandbox).
     # Vite falls back to pure-JS "sass" package which is already installed.
