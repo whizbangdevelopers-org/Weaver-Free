@@ -75,7 +75,7 @@ LOCK_HAS_WEAVER=false
 if systemctl is-active --quiet weaver 2>/dev/null; then
   SERVICE_RUNNING=true
 fi
-if systemctl list-units --type=service --state=running 2>/dev/null | grep -q 'microvm@'; then
+if systemctl list-units --type=service --state=running 2>/dev/null | grep 'microvm@' >/dev/null; then
   MICROVMS_RUNNING=true
 fi
 

@@ -128,7 +128,7 @@ elif [[ -e /dev/kvm ]]; then
   exit 1
 else
   # /dev/kvm does not exist at all — determine why.
-  VIRT_TYPE=$(systemd-detect-virt 2>/dev/null | head -1 | tr -d '[:space:]' || echo "none")
+  VIRT_TYPE=$(systemd-detect-virt 2>/dev/null | sed -n 1p | tr -d '[:space:]' || echo "none")
   CPU_VIRT=$(grep -cE 'vmx|svm' /proc/cpuinfo 2>/dev/null || echo 0)
   CPU_TYPE=$(grep -m1 'vmx' /proc/cpuinfo &>/dev/null && echo "intel" || echo "amd")
 

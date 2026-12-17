@@ -129,7 +129,7 @@ fi
 
 # ── 3. KVM Module ────────────────────────────────────────────────────
 
-if lsmod 2>/dev/null | grep -q '^kvm'; then
+if lsmod 2>/dev/null | grep '^kvm' >/dev/null; then
   KVM_MOD=$(lsmod | grep '^kvm' | awk '{print $1}' | tr '\n' ', ' | sed 's/,$//')
   pass "KVM module" "Loaded ($KVM_MOD)"
 else
@@ -262,7 +262,7 @@ fi
 
 # ── 10. Bridge Kernel Module ─────────────────────────────────────────
 
-if lsmod 2>/dev/null | grep -q '^bridge'; then
+if lsmod 2>/dev/null | grep '^bridge' >/dev/null; then
   pass "Bridge kernel module" "Loaded"
 elif modprobe -n bridge 2>/dev/null; then
   warn "Bridge kernel module" "Available but not loaded" \
@@ -275,10 +275,10 @@ fi
 # ── 11. QEMU ─────────────────────────────────────────────────────────
 
 if command -v qemu-system-x86_64 &>/dev/null; then
-  QEMU_VER=$(qemu-system-x86_64 --version 2>/dev/null | head -1 || echo "unknown")
+  QEMU_VER=$(qemu-system-x86_64 --version 2>/dev/null | sed -n 1p || echo "unknown")
   pass "QEMU" "$QEMU_VER"
 elif command -v qemu-system-aarch64 &>/dev/null; then
-  QEMU_VER=$(qemu-system-aarch64 --version 2>/dev/null | head -1 || echo "unknown")
+  QEMU_VER=$(qemu-system-aarch64 --version 2>/dev/null | sed -n 1p || echo "unknown")
   pass "QEMU" "$QEMU_VER (aarch64)"
 else
   warn "QEMU" "Not found in PATH" \

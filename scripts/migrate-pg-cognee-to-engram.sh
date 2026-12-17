@@ -55,7 +55,7 @@ ok "PostgreSQL is reachable"
 
 hdr "Step 1: Create 'engram' role"
 
-if sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='engram'" | grep -q 1; then
+if sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname='engram'" | grep 1 >/dev/null; then
   warn "Role 'engram' already exists — skipping creation"
 else
   # Use the password from env var if set, otherwise default for dev
@@ -68,7 +68,7 @@ fi
 
 hdr "Step 2: Create 'engram' database"
 
-if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='engram'" | grep -q 1; then
+if sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='engram'" | grep 1 >/dev/null; then
   warn "Database 'engram' already exists — skipping creation"
 else
   sudo -u postgres psql -c "CREATE DATABASE engram OWNER engram;"
@@ -80,7 +80,7 @@ fi
 
 hdr "Step 3: Verify source database 'cognee'"
 
-if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='cognee'" | grep -q 1; then
+if ! sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname='cognee'" | grep 1 >/dev/null; then
   err "Source database 'cognee' does not exist — nothing to migrate"
   exit 1
 fi
