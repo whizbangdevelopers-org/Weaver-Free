@@ -226,7 +226,7 @@ verdict() { # verdict <hookpath> <command> -> BLOCK|ALLOW
 # Extract the hook's own early-exit trigger regex. Derived, never restated — a copy here would be
 # a second pattern to drift, which is the class this file exists to catch.
 trigger_re() { # trigger_re <hookpath>
-  sed -n "s/.*echo \"\$COMMAND\" | grep -qE '\([^']*\)'.*/\1/p" "$1" | head -1
+  sed -n "s/.*echo \"\$COMMAND\" | grep -qE '\([^']*\)'.*/\1/p" "$1" | sed -n 1p
 }
 
 # delegate_of <hookpath> — the file a delegator execs, or nothing. A delegator is a hook whose body
@@ -234,7 +234,7 @@ trigger_re() { # trigger_re <hookpath>
 delegate_of() {
   grep -q '^exec "\$IMPL"' "$1" || return 0
   local rel
-  rel="$(sed -n 's/^IMPL="\${HOOK_DIR}\/\(.*\)"$/\1/p' "$1" | head -1)"
+  rel="$(sed -n 's/^IMPL="\${HOOK_DIR}\/\(.*\)"$/\1/p' "$1" | sed -n 1p)"
   [ -n "$rel" ] || return 0
   realpath -m "$(dirname "$1")/$rel"
 }
@@ -394,7 +394,7 @@ JSON
   t IGNORE 'a BashOutput matcher is not a Bash matcher'         "$(has .claude/hooks/core/bashoutput.sh)" no
   t IGNORE 'an empty matcher on UserPromptSubmit is not a Bash hook' "$(has .claude/hooks/core/prompt.sh)" no
   t CATCH  'an unparseable settings file is reported, not read as empty' \
-    "$(wired_hooks "$tmp/bad" | grep -qxF '!unreadable .claude/settings.json' && printf yes || printf no)" yes
+    "$(wired_hooks "$tmp/bad" | grep -xF '!unreadable .claude/settings.json' >/dev/null && printf yes || printf no)" yes
   # Enumerating both copies is not the same claim as CHECKING both. A `| head -1` here restores the
   # exact defect this file was widened for, and the cases above all stay green.
   WIRED="$wired"

@@ -40,7 +40,7 @@ if [[ $(id -u) -eq 0 ]]; then
   # Nix's internal git fetcher reads root's gitconfig, not env vars.
   # Add safe.directory entries (idempotent — git config --add is a no-op for dupes).
   for dir in "$REPO_ROOT" "$NIXOS_GIT_ROOT"; do
-    if ! git config --global --get-all safe.directory 2>/dev/null | grep -qxF "$dir"; then
+    if ! git config --global --get-all safe.directory 2>/dev/null | grep -xF "$dir" >/dev/null; then
       git config --global --add safe.directory "$dir"
       echo "    Added safe.directory for root: $dir"
     fi
@@ -155,7 +155,7 @@ fi
 
 echo "==> Updating NixOS flake lock..."
 # Verify the weaver input exists in the NixOS flake before attempting update
-if ! nix flake metadata "$NIXOS_FLAKE" --json 2>/dev/null | grep -q '"weaver"'; then
+if ! nix flake metadata "$NIXOS_FLAKE" --json 2>/dev/null | grep '"weaver"' >/dev/null; then
   echo ""
   echo "ERROR: No 'weaver' input found in $NIXOS_FLAKE/flake.nix"
   echo ""
