@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@7c52e97 — do not edit here.
+// VENDORED from wbd-entitlement@57f1917 — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 /**
@@ -397,56 +397,66 @@ const { values } = parseArgs({
   },
 })
 
-const corpusFailures = selfTest()
-if (corpusFailures.length > 0) {
-  console.error('audit:authority-binding — CORPUS FAILED, refusing to scan:')
-  console.error(corpusFailures.join('\n'))
-  process.exit(1)
-}
-const catchCount = CASES.filter((c) => c.catches).length
-console.log(`corpus ok — ${catchCount} catch / ${CASES.length - catchCount} ignore`)
-// The auditor-contract protocol: a consuming repo's contract checker reads this line to confirm
-// BOTH halves of the corpus are non-empty, rather than trusting that they exist. Printed rather
-// than exported so the same check works for an auditor written in any language. The IGNORE count
-// matters as much as the CATCH one — a rule that flags everything gets switched off on its first
-// real run, after which it catches nothing at all.
-console.log(`auditor-contract: catch=${catchCount} ignore=${CASES.length - catchCount}`)
-
-if (values['self-test']) process.exit(0)
-
-if (!values.root) {
-  console.error('audit:authority-binding: --root <product-src> is required (or --self-test)')
-  process.exit(2)
-}
-
-const findings: Finding[] = []
-let bindingSites = 0
-
-for (const file of walk(values.root)) {
-  const source = readFileSync(file, 'utf-8')
-  if (hasBindingCall(stripStringContents(stripComments(source)))) bindingSites++
-  for (const f of analyse(source)) {
-    findings.push({ ...f, file: relative(values.root, file) })
+/**
+ * The run, returning its exit status rather than calling `process.exit`: a forced exit drops output
+ * a piped reader has not read yet, and a product that vendors this file holds every bare call in
+ * its tree to a cap that only goes down.
+ */
+function main(): number {
+  const corpusFailures = selfTest()
+  if (corpusFailures.length > 0) {
+    console.error('audit:authority-binding — CORPUS FAILED, refusing to scan:')
+    console.error(corpusFailures.join('\n'))
+    return 1
   }
+  const catchCount = CASES.filter((c) => c.catches).length
+  console.log(`corpus ok — ${catchCount} catch / ${CASES.length - catchCount} ignore`)
+  // The auditor-contract protocol: a consuming repo's contract checker reads this line to confirm
+  // BOTH halves of the corpus are non-empty, rather than trusting that they exist. Printed rather
+  // than exported so the same check works for an auditor written in any language. The IGNORE count
+  // matters as much as the CATCH one — a rule that flags everything gets switched off on its first
+  // real run, after which it catches nothing at all.
+  console.log(`auditor-contract: catch=${catchCount} ignore=${CASES.length - catchCount}`)
+
+  if (values['self-test']) return 0
+
+  if (!values.root) {
+    console.error('audit:authority-binding: --root <product-src> is required (or --self-test)')
+    return 2
+  }
+
+  const findings: Finding[] = []
+  let bindingSites = 0
+
+  for (const file of walk(values.root)) {
+    const source = readFileSync(file, 'utf-8')
+    if (hasBindingCall(stripStringContents(stripComments(source)))) bindingSites++
+    for (const f of analyse(source)) {
+      findings.push({ ...f, file: relative(values.root, file) })
+    }
+  }
+
+  // "Clean" must not be able to mean "there was nothing here to look at". A scan that finds no
+  // binding site is answering a different question from the one the caller asked, and a green tick
+  // on that is worse than a failure because a reader trusts it.
+  if (values['expect-binding'] && bindingSites === 0) {
+    console.error(
+      `\naudit:authority-binding — no createVerifier call site found under ${values.root}.\n` +
+        '  --expect-binding was passed, so this is a failure: the scan could not have caught\n' +
+        '  anything, which is not the same as having found nothing.',
+    )
+    return 1
+  }
+
+  if (findings.length > 0) {
+    console.error(`\naudit:authority-binding — ${findings.length} finding(s):\n`)
+    for (const f of findings) console.error(`  [${f.rule}] ${f.file}\n      ${f.detail}`)
+    console.error('')
+    return 1
+  }
+
+  console.log(`audit:authority-binding — clean (${bindingSites} binding site(s) checked)`)
+  return 0
 }
 
-// "Clean" must not be able to mean "there was nothing here to look at". A scan that finds no
-// binding site is answering a different question from the one the caller asked, and a green tick
-// on that is worse than a failure because a reader trusts it.
-if (values['expect-binding'] && bindingSites === 0) {
-  console.error(
-    `\naudit:authority-binding — no createVerifier call site found under ${values.root}.\n` +
-      '  --expect-binding was passed, so this is a failure: the scan could not have caught\n' +
-      '  anything, which is not the same as having found nothing.',
-  )
-  process.exit(1)
-}
-
-if (findings.length > 0) {
-  console.error(`\naudit:authority-binding — ${findings.length} finding(s):\n`)
-  for (const f of findings) console.error(`  [${f.rule}] ${f.file}\n      ${f.detail}`)
-  console.error('')
-  process.exit(1)
-}
-
-console.log(`audit:authority-binding — clean (${bindingSites} binding site(s) checked)`)
+process.exitCode = main()
