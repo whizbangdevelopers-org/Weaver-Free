@@ -1,7 +1,7 @@
 // Copyright (c) 2026 whizBANG Developers LLC. All rights reserved.
 // Licensed under AGPL-3.0 (Free) or BSL-1.1 (Solo/Team/Fabrick) with AI Training Restriction. See LICENSE.
 //
-// VENDORED from wbd-entitlement@57f1917 — do not edit here.
+// VENDORED from wbd-entitlement@554ac85 — do not edit here.
 // Edit upstream, re-run scripts/vendor-entitlement.ts. audit:entitlement-vendor fails on drift.
 
 /**
@@ -23,7 +23,7 @@ export interface ProductProfile<TTier extends string = string> {
   /**
    * Tier code → tier, the PARSE direction. Includes legacy codes that must still resolve.
    *
-   * Weaver's `PRE`/`ENT` (Container Loom / MicroVM Dashboard era) belong here and deliberately
+   * Weaver's retired `PRE`/`ENT` codes, from its first tier names, belong here and deliberately
    * not in `codeForTier`: a retired code must keep verifying keys already in customers' hands
    * while never being minted again. That asymmetry is the reason these are two maps rather than
    * one bidirectional one.
