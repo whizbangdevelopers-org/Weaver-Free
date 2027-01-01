@@ -180,7 +180,7 @@
     "sync:markers": "npx tsx scripts/sync-markers.ts",
     "test": "vitest run",
     "test:backend": "npm -w backend test",
-    "test:compliance": "npx tsx scripts/run-compliance.ts && npm run audit:decision-table && npm run audit:decision-table-negative && npm run audit:plan-currency && npm run audit:python-lint && npm run audit:hooks-negative",
+    "test:compliance": "npx tsx scripts/run-compliance.ts && npm run audit:decision-table && npm run audit:decision-table-negative && npm run audit:plan-currency && npm run audit:python-lint && npm run test:lockcheck && npm run audit:hooks-negative",
     "test:coverage": "vitest run --coverage",
     "test:coverage:backend": "npm -w backend run test:coverage",
     "test:coverage:free": "vitest run --coverage --config vitest.free.config.ts",
@@ -246,6 +246,7 @@
     "audit:decision-table-negative": "bash ../scripts/python-toolchain.sh python ../scripts/verify-decision-table.negative-test.py",
     "audit:plan-currency": "bash ../scripts/python-toolchain.sh python ../scripts/verify-plan-currency.py",
     "audit:python-lint": "bash ../scripts/python-toolchain.sh python ../scripts/verify-python-lint.py",
+    "test:lockcheck": "bash ../scripts/python-toolchain.sh python testing/e2e-docker/config/lockcheck/check-lock.py --self-test",
     "audit:dependabot-coverage": "npx tsx scripts/verify-dependabot-coverage.ts",
     "audit:dependabot-labeling": "bash ../scripts/dependabot-scope.sh --verify .."
   },
