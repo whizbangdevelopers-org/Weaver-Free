@@ -38,8 +38,8 @@ pkgs.buildNpmPackage rec {
   # on every push. Remediation when it fails: `npm run nix:refresh-deps-hash`
   # (or manually: nix-shell -p prefetch-npm-deps --run 'prefetch-npm-deps
   # package-lock.json' → copy sha256 to npmDepsHash → update marker below).
-  npmDepsHash = "sha256-wXsgoO/+ACfjXMKvUCDvzqyHxT6GX7FkXnjxlvxLEdU=";
-  # lockfile-marker: 51da64d0ba134348
+  npmDepsHash = "sha256-rHGhgoQ6PiHNWD1YEwu6GrtFiQ3O5C4WAq9tINzK33A=";
+  # lockfile-marker: b005cb5c7d9f91fe
 
   makeCacheWritable = true;
   nodejs = pkgs.nodejs_24;
